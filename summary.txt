@@ -1,0 +1,102 @@
+model-ab-testing-sim
+Author: Joao Felipe De Souza
+Year: 2026
+
+Overview
+--------
+This project simulates canary deployment strategies for LLM model updates in production.
+
+When deploying a new model version, replacing the baseline immediately is risky.
+A canary deployment routes a small fraction of traffic to the candidate model,
+monitors quality and latency metrics, and only completes rollout if all guardrails pass.
+
+This benchmark measures which rollout policy best balances safety and deployment progress
+across four candidate scenarios: a good upgrade, a quality regression, a latency
+regression, and a marginal regression below guardrail thresholds.
+
+Rollout Policies
+----------------
+- instant_rollout:            replace baseline immediately, no guardrails
+- no_rollout_baseline_only:   never roll out, monitor only, zero deployment value
+- fixed_canary_1pct:          route 1 percent to candidate, rollback if guardrails fail
+- fixed_canary_5pct:          route 5 percent to candidate, rollback if guardrails fail
+- progressive_canary:         stages 1/5/10/25/50/100 percent, retry after failure
+- progressive_canary_strict:  same stages, hard stop on first failure, no retry
+
+Candidate Scenarios
+-------------------
+- good_upgrade:         candidate is strictly better on all dimensions
+- bad_quality:          candidate has worse quality and higher error rate
+- bad_latency:          candidate is 55 percent slower in decode
+- marginal_regression:  candidate is slightly worse but below guardrail thresholds
+
+Main Findings
+-------------
+1. There is no universally best rollout policy.
+   The best strategy depends on whether the candidate is good or bad.
+
+2. Instant rollout is catastrophically unsafe.
+   It exposes 100 percent of users to any regression with no detection capability.
+   It scores 22-28 out of 87 for deployable policies.
+
+3. The safest policy is to never roll out at all.
+   But that has zero deployment value. It is a safety ceiling, not a practical strategy.
+
+4. Fixed canary is the best regression containment strategy.
+   Fixed canary at 1 percent or 5 percent minimizes bad exposure and correctly
+   rolls back bad candidates. It is a monitoring strategy, not a deployment strategy.
+   It never completes a rollout of a good candidate.
+
+5. Progressive canary is the best deployment strategy for good candidates.
+   It is the only rollout-capable policy that both validates and completes rollout.
+   At stage 1199, it finishes full deployment of the good candidate.
+
+6. Strict progressive canary is dramatically safer than normal progressive canary.
+   Under bad candidates, normal progressive retries after rollback, creating
+   repeated bad exposure of 5.1 percent total.
+   Strict progressive hard-stops at the first failure with only 1.57 percent exposure.
+
+7. Fixed canary fraction matters less than whether rollback happens at all.
+   1 percent and 5 percent fixed canary produce nearly identical safety scores
+   in bad candidate scenarios because guardrail detection fires at first check.
+
+8. Guardrail thresholds determine whether marginal regressions are tolerated.
+   A candidate slightly worse than baseline is correctly promoted by progressive
+   canary if it stays below all guardrail thresholds.
+
+Policy Role Taxonomy
+--------------------
+fixed_canary:              monitoring strategy, containment, never promotes
+progressive_canary:        deployment strategy, promotes good candidates
+progressive_canary_strict: safest deployment strategy, no retry under regression
+
+Artifacts
+---------
+results/summary.csv
+results/stage_log.csv
+results/decision_map.csv
+results/deployment_decision_map.csv
+results/safest_policy_map.csv
+results/policy_roles.csv
+
+plots/01_safety_score.png
+plots/02_bad_exposure.png
+plots/03_exposure_vs_safety.png
+plots/04_strict_vs_normal.png
+plots/05_rollout_speed.png
+plots/06_rollout_value_score.png
+plots/07_safety_vs_rollout.png
+
+Limitations
+-----------
+This is a calibrated simulation, not a live serving system.
+Quality scores are proxy models, not measured task accuracy.
+Guardrail thresholds are fixed and not adapted during rollout.
+Traffic is synthetic with no concept of user sessions or cohorts.
+Results represent relative comparisons between rollout strategies,
+not absolute production safety guarantees.
+
+Author
+------
+Joao Felipe De Souza
+2026
